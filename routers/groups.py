@@ -170,6 +170,35 @@ async def add_member_to_group(
     return {"message": "Uživatel byl úspěšně přidán do skupiny."}
 
 
+@router.delete("/{group_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_member_from_group(
+        group_id: int,
+        user_id: int,
+        current_user: Annotated[User, Depends(allow_editor_or_manager)],
+        db: Session = Depends(get_db),
+):
+    """Odebere člena ze skupiny. Smí správce skupiny nebo manažer; správce samotného odebrat nejde."""
+    group = get_active_group_or_404(db, group_id)
+    ensure_group_admin(current_user, group)
+
+    member = next((m for m in group.members if m.id == user_id), None)
+    if not member:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Uživatel není členem této skupiny."
+        )
+
+    if member.id == group.manager_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Správce skupiny nelze odebrat. Nejdřív nastavte jiného správce."
+        )
+
+    group.members.remove(member)
+    db.commit()
+    return None
+
+
 # Aukce, které ještě běží, čekají na schválení nebo na start, případně čekají na nabídnutí dalšímu dražiteli.
 ACTIVE_PRODUCT_STATUSES = (Status.PENDING, Status.APPROVED)
 # Objednávky, u kterých se ještě čeká na platbu nebo na její potvrzení skupinou.

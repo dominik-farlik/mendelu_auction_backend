@@ -7,12 +7,12 @@ from sqlalchemy import select, delete, desc, or_, and_
 from sqlalchemy.orm import Session, selectinload
 
 from database import get_db
-from dependencies import RoleChecker, get_current_user_optional, ensure_group_access, is_editor_or_manager
+from dependencies import RoleChecker, get_current_user_optional, ensure_group_access, is_editor_or_manager, \
+    get_active_group_or_404
 from models import ProductImage, Bid, Watchlist
 from models.bid import BidCreate, MAX_BID_AMOUNT
 from models.product import Product, ProductResponse, ProductCreate, Status, ProductBid, ProductUpdateStatus, \
     ProductPriceUpdate
-from models.group import Group
 from models.role import RoleEnum
 from models.user import User, mask_last_name
 from routers.auth import get_current_user
@@ -87,13 +87,7 @@ async def create_product(
 
     ensure_group_access(current_user, product_in.group_id)
 
-    group_result = db.execute(select(Group).where(Group.id == product_in.group_id))
-    group = group_result.scalar_one_or_none()
-    if not group:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Skupina s ID {product_in.group_id} neexistuje."
-        )
+    get_active_group_or_404(db, product_in.group_id)
 
     saved_paths: list[str] = []
     try:
@@ -154,12 +148,7 @@ async def update_product(
 
     if product_in.group_id != product.group_id:
         ensure_group_access(current_user, product_in.group_id)
-        group = db.execute(select(Group).where(Group.id == product_in.group_id)).scalar_one_or_none()
-        if not group:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Skupina s ID {product_in.group_id} neexistuje."
-            )
+        get_active_group_or_404(db, product_in.group_id)
 
     update_data = product_in.model_dump(exclude={"cover_image"})
     for key, value in update_data.items():
@@ -377,14 +366,7 @@ async def get_products_by_group(
 ):
     """Získá všechny produkty patřící do specifikované skupiny."""
     ensure_group_access(current_user, group_id)
-    group = db.get(Group, group_id)
-    if not group:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Skupina s ID {group_id} nebyla nalezena."
-        )
-
-    return group.products
+    return get_active_group_or_404(db, group_id).products
 
 
 @router.get("/{product_id}", response_model=ProductResponse)

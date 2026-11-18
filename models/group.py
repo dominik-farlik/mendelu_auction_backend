@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Optional, List, TYPE_CHECKING
+from typing import Annotated, Optional, List, TYPE_CHECKING
 
-from pydantic import BaseModel, ConfigDict
-from sqlalchemy import String, ForeignKey, DateTime, func
+from pydantic import BaseModel, ConfigDict, StringConstraints
+from sqlalchemy import String, ForeignKey, DateTime, Index, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from models import Base
@@ -17,14 +17,20 @@ if TYPE_CHECKING:
 
 class Group(Base):
     __tablename__ = "group"
+    __table_args__ = (
+        # Název musí být unikátní jen mezi nesmazanými skupinami, aby šel po smazání použít znovu.
+        Index("ix_group_name_active", "name", unique=True, postgresql_where=text("deleted_at IS NULL")),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(50))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False
     )
+    # Smazaná skupina zůstává v DB kvůli historickým aukcím, jen se skryje (soft delete).
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     manager_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"))
     organization_id: Mapped[int | None] = mapped_column(
@@ -38,7 +44,11 @@ class Group(Base):
         secondary="user_group",
         back_populates="groups"
     )
-    products: Mapped[List["Product"]] = relationship(back_populates="group", cascade="all, delete-orphan")
+    # Bez kaskádového mazání: aukce musí přežít i smazání skupiny.
+    products: Mapped[List["Product"]] = relationship(back_populates="group")
+
+
+GroupName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
 
 
 class GroupBase(BaseModel):
@@ -54,11 +64,11 @@ class GroupWithOrganization(GroupBase):
 
 
 class GroupCreate(GroupBase):
-    pass
+    name: GroupName
 
 
 class GroupUpdate(BaseModel):
-    name: str | None = None
+    name: GroupName | None = None
     organization_id: int | None = None
     manager_id: int | None = None
 

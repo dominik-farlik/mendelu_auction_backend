@@ -6,8 +6,8 @@ from starlette import status
 
 from config import get_settings
 from database import get_db
-from dependencies import RoleChecker, ensure_group_access
-from models import User, Order, Group
+from dependencies import RoleChecker, ensure_group_access, get_active_group_or_404
+from models import User, Order
 from models.order import OrderStatus, ConfirmOrderRequest, DeliveryMethod
 from models.product import OrderDetailResponse, ProductResponse, Product, Status
 from models.role import RoleEnum
@@ -58,12 +58,7 @@ async def get_orders_by_group(
 ):
     """Získá všechny objednávky pro hotové produkty patřící do specifikované skupiny."""
     ensure_group_access(current_user, group_id)
-    group = db.get(Group, group_id)
-    if not group:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Skupina s ID {group_id} nebyla nalezena."
-        )
+    get_active_group_or_404(db, group_id)
 
     orders = (
         db.query(Order)

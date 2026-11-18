@@ -153,7 +153,8 @@ async def delete_organization(organization_id: int, db: Session = Depends(get_db
     if organization.groups:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Organizaci nelze smazat, protože pod ni patří skupiny."
+            detail="Organizaci nelze smazat, protože pod ni patří skupiny "
+                   "(i smazané skupiny, jejichž proběhlé aukce na organizaci odkazují)."
         )
 
     logo = organization.logo

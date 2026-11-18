@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 import config
 from config import get_settings
 from database import get_db
-from models import User
+from models import User, Group
 from models.role import RoleEnum
 from routers.auth import get_current_user, TokenData, get_user
 
@@ -43,6 +43,27 @@ def ensure_group_access(user: User, group_id: int) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="K této skupině nemáte přístup."
         )
+
+
+def get_active_group_or_404(db: Session, group_id: int) -> Group:
+    """Vrátí nesmazanou skupinu, jinak 404 (smazané skupiny existují jen kvůli historickým aukcím)."""
+    group = db.get(Group, group_id)
+    if not group or group.deleted_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Skupina s ID {group_id} nebyla nalezena."
+        )
+    return group
+
+
+def ensure_group_admin(user: User, group: Group) -> None:
+    """Název změnit a skupinu smazat smí jen její správce nebo uživatel s rolí manažer."""
+    if is_manager(user) or group.manager_id == user.id:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Skupinu může upravit jen její správce nebo manažer."
+    )
 
 
 async def get_current_user_optional(

@@ -101,7 +101,8 @@ async def read_users(
         limit: int = Query(100, ge=1, le=500),
         db: Session = Depends(get_db)
 ):
-    users = db.query(User).offset(skip).limit(limit).all()
+    #  users = db.query(User).offset(skip).limit(limit).all()
+    users = db.query(User).all()
 
     return users
 
